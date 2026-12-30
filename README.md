@@ -1,90 +1,151 @@
-# Güneş Paneli Performans İzleme ve Makine Öğrenmesi Sistemi
+# Solar Panel Performance Monitoring & Machine Learning
+### ESP32-based measurement · Interactive dashboard · Regression model comparison
 
-Bu proje, güneş panellerinin anlık performansını izlemek ve toplanan veriler üzerinden çeşitli Makine Öğrenmesi (Machine Learning) algoritmalarını test etmek için geliştirilmiş çift sunuculu tam kapsamlı bir web uygulamasıdır.
+**Türkçe proje özeti** — Bu çalışmada güneş panelinin elektriksel ve sıcaklık verileri ölçülerek performans analizi için bir veri kümesi oluşturuldu. Ölçümler web arayüzünde görselleştiriliyor; ayrı bir Python makine öğrenmesi servisi ile farklı regresyon algoritmaları karşılaştırılabiliyor.
 
-## 📁 Proje Yapısı ve Dosyaların Görevleri
+> **Önemli ayrım:** Dashboard, yüklenen Excel ölçümlerini **2 saniyelik aralıklarla yeniden oynatır**; bu, web uygulamasının doğrudan ESP32'den gerçek zamanlı veri okuduğu anlamına gelmez. Eğitim sonuçları, mevcut veri seti ve seçilen değişkenlere bağlıdır.
 
-Proje klasöründeki her bir dosyanın özel bir amacı vardır. Kullanılmayan veya gereksiz hiçbir dosya bulunmamaktadır:
+## 🎯 Problem ve yaklaşım
 
-*   **`index.html`**: Uygulamanın ana ekranıdır (Dashboard). Anlık değerlerin, grafiklerin ve son ölçümlerin gösterildiği kullanıcı arayüzünü içerir.
-*   **`app.js`**: Ana sayfanın beyni olarak çalışır. Excel dosyasını sunucuya yükler, verileri saniye saniye işler, kartları ve grafikleri günceller.
-*   **`style.css`**: Tüm uygulamanın (hem Dashboard hem ML sayfası) renk, boyut ve tasarım (Açık Tema) özelliklerini barındırır.
-*   **`server.js`**: Node.js tabanlı ana sunucudur (Port: 3000). Kullanıcının yüklediği Excel dosyasını bellekte (RAM) tutar, içindeki verileri temizler ve sayfaya JSON formatında servis eder.
-*   **`ml_module/`**: Makine Öğrenmesi ile ilgili tüm dosyaların düzenli durması için ayrılmış klasördür.
-    *   **`ml.html`**: Makine Öğrenmesi modülünün arayüzüdür. Kullanıcının özellik ve hedef değişkenleri seçtiği, modelleri eğittiği sayfadır.
-    *   **`ml.js`**: Makine Öğrenmesi sayfasının JavaScript kodudur. Python sunucusuyla iletişim kurar ve R² skor grafiklerini çizer.
-    *   **`ml_server.py`**: Python tabanlı Makine Öğrenmesi sunucusudur (Port: 5000). Flask ile çalışır, Scikit-Learn kütüphanesini kullanarak modelleri eğitir ve test sonuçlarını (R², MAE, MSE, RMSE) geri gönderir.
-*   **`package.json` & `package-lock.json`**: Node.js projesinin kütüphane bağımlılıklarını (express, multer, cors, xlsx) tanımlar.
-*   **`node_modules/`**: Kurulan Node.js paketlerinin bulunduğu klasördür.
+Güneş panellerinin güç üretimi, sıcaklığı ve performans göstergelerini birlikte incelemek; farklı makine öğrenmesi algoritmalarının bu değişkenleri ne kadar iyi modelleyebildiğini karşılaştırmak amaçlandı.
 
-*(Klasörde kullanılmayan herhangi bir dosya tespit edilmemiştir, hepsi aktif olarak sistemin bir parçasıdır.)*
+- **Donanım / veri toplama:** ESP32, INA219 (elektriksel ölçümler) ve DS18B20 (sıcaklık). Çalışma kapsamında yaklaşık **1 dakikalık aralıklarla 2.154 kayıt** toplandı.
+- **Görselleştirme:** Voltaj (V), akım (mA), güç (mW), panel sıcaklığı (°C), performans oranı ve verim kaybını gösteren dashboard.
+- **Makine öğrenmesi:** Kullanıcının seçtiği hedef ve girdilerle regresyon modellerinin eğitilmesi ve R², MAE, MSE, RMSE üzerinden karşılaştırılması.
+- **Çalışma biçimi:** Node.js/Express dashboard servisi ve Python/Flask ML servisi yerel ortamda birlikte çalışır.
+
+## 🧩 Sistem mimarisi
+
+```text
+ESP32 + INA219 + DS18B20
+        │
+        ▼
+  Toplanan ölçümler
+        │
+        ▼
+   Excel veri dosyası
+        │
+        ├──► Node.js / Express :3000 ──► Dashboard
+        │                                  (Excel kayıtlarını 2 sn'de bir gösterir)
+        │
+        └──► Python / Flask :5000 ────► ML arayüzü
+                                            │
+                                            ▼
+                                    Model eğitimi / test
+                                            │
+                                            ▼
+                                     R² · MAE · MSE · RMSE
+```
+
+Bu depoda **web dashboard, Excel yükleme ve ML model karşılaştırma kodları** bulunmaktadır. ESP32 firmware dosyaları ve özgün ölçüm Excel'i mevcut depo ağacında yer almıyor; bunların bu depodan doğrudan çalıştırılabildiği iddia edilmemektedir.
+
+## 🛠️ Teknolojiler
+
+| Katman | Kullanılan teknolojiler |
+| --- | --- |
+| Sensör ve kontrol | ESP32, INA219, DS18B20 |
+| Kullanıcı arayüzü | HTML, CSS, JavaScript, Bootstrap, Chart.js |
+| Dashboard API | Node.js, Express, Multer, xlsx |
+| ML API | Python, Flask, pandas, NumPy, scikit-learn |
+| Regresyon modelleri | Linear, Ridge, Lasso, Decision Tree, Random Forest, Gradient Boosting, Extra Trees, SVR, XGBoost, LightGBM |
+
+*XGBoost ve LightGBM, ML API'de kurulu olmalarına bağlı olarak listelenir.*
+
+## 📁 Depo yapısı
+
+```text
+.
+├── index.html                 # Dashboard sayfası
+├── app.js                     # Kayıtları yeniden oynatma, grafik ve tablo mantığı
+├── style.css                  # Arayüz stilleri
+├── server.js                  # Excel yükleme ve dashboard API (3000)
+├── ml_module/
+│   ├── ml.html                # ML arayüzü
+│   ├── ml.js                  # ML isteği ve sonuç grafiklerinin çizimi
+│   ├── ml_server.py           # Flask ML API (5000)
+│   ├── test_ml.py             # Yerel API deneme betiği (veri dosyası gerektirir)
+│   └── test_fix.py            # Yerel test / hata giderme betiği
+├── panel.py                   # Excel üzerinden toplu model karşılaştırması
+├── requirements.txt           # Python bağımlılıkları
+├── package.json               # Node bağımlılıkları
+├── package-lock.json
+└── README.md
+```
+
+## 🚀 Yerel ortamda çalıştırma
+
+**Gereksinimler:** Node.js/npm, Python 3 ve uygun sütunları içeren bir `.xlsx` veya `.xls` ölçüm dosyası. Orijinal ölçüm dosyası depoda yoktur.
+
+**1. Dashboard servisi** (proje kökünde):
+
+```bash
+npm ci
+node server.js
+```
+
+Dashboard: **http://localhost:3000**
+
+**2. ML servisi** (ayrı terminalde, yine proje kökünden):
+
+```bash
+python -m venv .venv
+# Windows PowerShell:
+.venv\Scripts\Activate.ps1
+pip install -r requirements.txt
+python ml_module/ml_server.py
+```
+
+ML servisi: **http://localhost:5000**; ML arayüzüne dashboard üzerindeki **Makine Öğrenmesi** bağlantısından gidilebilir.
+
+**3. Kullanım:** Önce dashboard'da Excel dosyanızı yükleyin. Kaydedilmiş satırlar grafiklerde 2 saniyelik aralıklarla görüntülenir. ML ekranında hedef değişkeni (Y), giriş özelliklerini (X), algoritmaları ve test oranını seçerek sonuçları karşılaştırabilirsiniz.
+
+**Beklenen alan örnekleri:** `PANEL VOLTAJI (V)`, `PANEL AKIMI (mA)`, `ÜRETİLEN GÜÇ (mW)`, `PANEL SICAKLIĞI (°C)`, `PERFORMANS ORANI`, `VERİM KAYBI`. Dashboard tarafındaki ayrıştırıcı `VOLTAJ`, `AKIM`, `GÜÇ`, `SICAKLIĞI`, `ORANI` ve `KAYBI` parçalarını arar. Gerçek sütun adlarının ve birimlerin dosya ile uyumlu olması gerekir.
+
+## 🤖 Makine öğrenmesi yaklaşımı
+
+- **Problem:** Sayısal hedefler için denetimli regresyon.
+- **Ön işleme:** Excel okunur; tarih/saat alanları uygun olduğunda dönüştürülür; uygun olmayan metin alanları ve eksik değerli satırlar çıkarılır. ML servisi sabit sütunları da eler.
+- **Veri ayrımı:** `train_test_split` ile rastgele eğitim/test bölünmesi (varsayılan **%80/%20**, `random_state=42`).
+- **Ölçekleme:** `StandardScaler` yalnızca eğitim verisinde fit edilir; test verisine transform uygulanır.
+- **Karşılaştırma:** R² (yüksek daha iyi), MAE/MSE/RMSE (düşük daha iyi).
+
+### Çalışmada değerlendirilen örnek hedefler
+
+| Hedef | Değerlendirilen / öne çıkan model |
+| --- | --- |
+| Performans oranı | Gradient Boosting |
+| Verim kaybı | Decision Tree ve Extra Trees |
+
+Bu model seçimleri proje çalışmasının özetidir; **sayısal test skorları bu depoda doğrulanabilir sonuç dosyası olarak yer almıyor**. Dolayısıyla burada doğrulanmamış performans yüzdeleri verilmemiştir.
+
+### Metodolojik sınırlar
+
+Bu depo bir **ders / prototip çalışmasını** temsil eder. Kodda rastgele eğitim-test ayrımı kullanılır: aynı zaman serisindeki yakın ölçümler iki kümeye dağılabilir. Gerçek gelecek tahmini veya saha dağıtımı için **kronolojik ayrım, zamansal çapraz doğrulama ve veri sızıntısı kontrolü** gerekir. Ayrıca güç (V × I), performans oranı ve verim kaybı gibi türetilmiş değişkenler arasında matematiksel ilişki varsa, özellik seçimi dikkatle yapılmalıdır. Mevcut sonuçlar otomatik arıza teşhisi kanıtı değildir.
+
+## 🔌 API uç noktaları
+
+| Servis | Yöntem / uç nokta | İşlev |
+| --- | --- | --- |
+| Express | `POST /api/upload` | Excel dosyasını yükleme |
+| Express | `GET /api/veriler` | Dashboard kayıtları |
+| Express | `GET /api/kolonlar` | Yüklenen sütun adları |
+| Flask | `POST /ml/upload` | ML için Excel yükleme |
+| Flask | `GET /ml/columns` | ML veri sütunları |
+| Flask | `GET /ml/algorithms` | Kullanılabilir modeller |
+| Flask | `POST /ml/train` | Model eğitimi / değerlendirme |
+
+## 📊 Görseller ve tekrarlanabilirlik
+
+Bu depo sürümünde doğrulanmış arayüz ekran görüntüleri ve anonimleştirilmiş örnek veri dosyası bulunmuyor. Uygulama çalıştırıldıktan sonra gerçek dashboard ve model karşılaştırması ekran görüntüleri `docs/images/` altına eklenebilir; README'ye yalnızca **gerçek** çıktılar ve bunların deney koşulları konmalıdır. Özgün kayıtların paylaşımı veri sahipliği ve gizlilik açısından değerlendirilmelidir.
+
+`panel.py`, toplu deney için `sadeleşmiş_veri_DÜZELTİLMİŞ.xlsx` adlı **yerel** dosyayı bekler ve `tum_hedefler_model_karsilastirmasi.xlsx` üretir. Bu veri dosyası depoda bulunmadığından betik mevcut depoyla tek başına yeniden üretilebilir değildir. Web ML arayüzü ise kullanıcı tarafından yüklenen dosya ile çalışır.
+
+## 👤 Proje ve portföy
+
+Bilgisayar mühendisliği kapsamında geliştirilen bu çalışma; **IoT veri toplama, veri işleme, model karşılaştırma ve web tabanlı görselleştirmeyi** aynı iş akışında birleştirir.
+
+**Geliştirici / proje koordinasyonu:** Ebubekir Samet Gözübenli.
 
 ---
 
-## 🚀 Projeyi Çalıştırma (Başlangıç Rehberi)
-
-Sistemin düzgün çalışması için iki farklı sunucunun **aynı anda** çalıştırılması gerekmektedir. 
-
-### Adım 1: Node.js Sunucusunu Başlatma (Dashboard İçin)
-1. Yeni bir terminal/komut satırı penceresi açın.
-2. Proje klasörüne gidin.
-3. Şu komutu çalıştırın:
-   ```bash
-   node server.js
-   ```
-   *Ekranda "Node.js sunucusu çalışıyor: http://localhost:3000" yazısını görmelisiniz.*
-
-### Adım 2: Python Sunucusunu Başlatma (Makine Öğrenmesi İçin)
-1. **İkinci** bir terminal penceresi açın.
-2. Proje klasörünün içindeki `ml_module` klasörüne gidin.
-3. Şu komutu çalıştırın:
-   ```bash
-   cd ml_module
-   python ml_server.py
-   ```
-   *Ekranda "Python ML sunucusu başlatılıyor: http://localhost:5000" yazısını görmelisiniz.*
-
-### Adım 3: Tarayıcıdan Giriş
-Herhangi bir web tarayıcısını (Chrome, Edge vb.) açın ve adres çubuğuna şunu yazın:
-**http://localhost:3000**
-
----
-
-## 💡 Nasıl Kullanılır?
-
-### 1. Dashboard (Gözlem Ekranı)
-*   Sisteme girdiğinizde sağ üstteki **"Excel Yükle"** butonuna tıklayın.
-*   Sütunlarında `VOLTAJ`, `AKIM`, `GÜÇ`, `SICAKLIK` vb. başlıklar olan `.xlsx` formatındaki veri dosyanızı seçin.
-*   Yükleme sonrası sistem verileri sanki canlı bir cihazdan geliyormuş gibi her 2 saniyede bir ekrana aktarmaya ve grafikleri çizmeye başlayacaktır.
-
-### 2. Makine Öğrenmesi Modülü
-*   Sağ üstteki **"Makine Öğrenmesi"** butonuna tıklayarak ilgili sayfaya geçin.
-*   **Veri Kaynağı:** Tekrar Excel dosyanızı yükleyin.
-*   **Hedef Değişken (Y):** Sistemin gelecekte tahmin etmesini istediğiniz değeri seçin (Örn: `GÜÇ`).
-*   **Özellik Değişkenleri (X):** Sisteme tahmin yaparken ipucu olarak kullanması için vereceğiniz verileri seçin (Örn: `SICAKLIK`, `VOLTAJ`, `AKIM`).
-*   **Eğitim Parametreleri:** Test oranını (genelde %20 idealdir) ve denemek istediğiniz algoritmaları seçin.
-*   **Eğit ve Test Et:** Butona tıkladığınızda Python sunucusu verileri ayırır, modelleri eğitir ve hangi algoritmanın daha başarılı sonuç verdiğini R² skoru ile listeler.
-
----
-
-## 🤖 Örnek Makine Öğrenmesi Senaryoları (X ve Y Seçimi)
-
-Makine öğrenmesinde **Hedef Değişken (Y)** tahmin etmek istediğiniz sonuç, **Özellik Değişkenleri (X)** ise bu tahmini yaparken modele vereceğiniz ipuçlarıdır. Projenizdeki verilere göre amacınıza uygun şu senaryoları uygulayabilirsiniz:
-
-### Senaryo 1: Hava Durumuna Göre Üretimi Tahmin Etmek (En Yaygın)
-Güneş panellerinin ana amacı güç üretmektir. Eğer elinizdeki sıcaklık ve akım/voltaj değerlerine bakarak sistemin **ne kadar güç üreteceğini** tahmin etmek istiyorsanız:
-*   **Hedef Değişken (Y):** `GÜÇ`
-*   **Özellik Değişkenleri (X):** `SICAKLIK`, `VOLTAJ`, `AKIM`
-*   **Açıklama:** Çünkü sıcaklık ve elektriksel değerler gücü doğrudan etkileyen faktörlerdir. Güç ise ortaya çıkan sonuçtur.
-
-### Senaryo 2: Sıcaklığın Verim Üzerindeki Etkisini Ölçmek
-Güneş panelleri çok ısındığında verimleri düşer. Eğer sistemin hangi sıcaklıkta çalışırken **ne kadar verim kaybı yaşayacağını** önceden tahmin etmek istiyorsanız:
-*   **Hedef Değişken (Y):** `KAYBI` (Verim Kaybı)
-*   **Özellik Değişkenleri (X):** `SICAKLIK`, `GÜÇ`, `VOLTAJ`, `AKIM`
-*   **Açıklama:** Çünkü asıl bilmek istediğimiz şey (sonuç) sistemin ne kadar kayıp yaşadığıdır. Bunu da panele binen yüke (güç, akım) ve çevresel etmenlere (sıcaklık) bakarak hesaplatırız.
-
-### Senaryo 3: Panel Arızasını Önceden Sezmek (Performans Tahmini)
-Sistemin anlık elektriksel yüküne ve hava durumuna bakarak o an **gerçekte yüzde kaç performansla çalışması gerektiğini** bulmak istiyorsanız:
-*   **Hedef Değişken (Y):** `ORANI` (Performans Oranı)
-*   **Özellik Değişkenleri (X):** `GÜÇ`, `SICAKLIK`, `VOLTAJ`
-*   **Açıklama:** Model size "Bu şartlar altında panelin performansı %92 olmalı" tahmini verir. Eğer dashboard üzerindeki gerçek performansınız örneğin %80'lerde ise, panelin kirlendiği veya teknik bir arıza yaşadığı sonucuna varabilirsiniz.
+*Project summary (EN):* An ESP32 sensor-based solar-panel monitoring prototype with an Excel-driven web dashboard and a Flask regression-comparison service. The dashboard replays recorded measurements; it does not stream directly from an ESP32. Machine-learning results are exploratory and should not be interpreted as validated future forecasting or fault detection.
